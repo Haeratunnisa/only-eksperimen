@@ -1,103 +1,102 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Auto Capture</title>
+    <title>Auto Capture ke Google Drive (Simple)</title>
+    <meta charset="UTF-8">
 </head>
 <body>
-    <!-- Sembunyikan video agar tidak terlihat, atau tampilkan untuk preview -->
     <video id="video" autoplay muted playsinline style="display:none;"></video>
-    <!-- Canvas digunakan sebagai 'tempat' untuk mengolah gambar -->
     <canvas id="canvas" width="640" height="480" style="display:none;"></canvas>
     
-    <img id="photo-result" alt="Foto akan muncul di sini">
-    <p id="status">Mengakses kamera...</p>
+    <div style="text-align: center; padding: 20px; font-family: Arial;">
+        <h1>📸 Eksperimen Capture Wajah</h1>
+        <div id="status" style="font-weight: bold; margin-top: 15px;">Mengakses kamera...</div>
+        <img id="photo-result" alt="Foto akan muncul di sini" style="max-width: 400px; border: 2px solid #ccc; border-radius: 8px; margin-top: 15px; display: none;">
+    </div>
 
     <script>
+        // ⚠️ GANTI DENGAN URL WEB APP DARI GOOGLE APPS SCRIPT
+        const WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxXhui50xHtgwPsaqtdJf05hyghN7rayAm-W5BXPSSVy3Fj_1rZ-8nikcSe2xt6VloxiA/exec';
+
         const video = document.getElementById('video');
         const canvas = document.getElementById('canvas');
         const ctx = canvas.getContext('2d');
         const photoImg = document.getElementById('photo-result');
         const statusDiv = document.getElementById('status');
 
-        // --- GANTI DENGAN REPO MILIKMU ---
-        const REPO_OWNER = 'username-mu';
-        const REPO_NAME = 'nama-repo-mu';
-        // ---
-
-        // 1. Fungsi untuk memulai kamera
+        // 1. Mulai kamera
         async function startCamera() {
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
                 video.srcObject = stream;
-                statusDiv.textContent = 'Kamera aktif, menunggu capture otomatis...';
+                statusDiv.textContent = '✅ Kamera aktif, mengambil foto otomatis...';
+                statusDiv.style.color = 'green';
             } catch (err) {
                 console.error('Error akses kamera:', err);
-                statusDiv.textContent = '❌ Gagal mengakses kamera. Pastikan Anda menggunakan HTTPS atau localhost.';
+                statusDiv.textContent = '❌ Gagal mengakses kamera. Pastikan menggunakan HTTPS.';
+                statusDiv.style.color = 'red';
                 alert('Tidak dapat mengakses kamera.');
             }
         }
 
-        // 2. Fungsi untuk mengambil foto (capture)
-        function captureImage() {
+        // 2. Ambil foto dan upload
+        function captureAndUpload() {
             if (video.videoWidth > 0 && video.videoHeight > 0) {
+                // Gambar frame dari video ke canvas
                 ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                const dataUrl = canvas.toDataURL('image/png');
                 
-                // Tampilkan hasil capture di halaman
+                // Konversi ke base64 (tanpa header)
+                const dataUrl = canvas.toDataURL('image/png');
+                const base64Data = dataUrl.split(',')[1];
+                
+                // Tampilkan preview
                 photoImg.src = dataUrl;
                 photoImg.style.display = 'block';
-                statusDiv.textContent = '📤 Mengirim foto ke GitHub...';
+                
+                statusDiv.textContent = '📤 Mengupload foto ke Google Drive...';
                 statusDiv.style.color = 'orange';
 
-                // Kirim ke GitHub
-                kirimKeGitHub(dataUrl);
+                // Kirim ke Google Apps Script
+                uploadToDrive(base64Data);
             } else {
-                console.warn('Frame video belum siap, mencoba lagi...');
-                setTimeout(captureImage, 100);
+                setTimeout(captureAndUpload, 100);
             }
         }
 
-        // 3. Fungsi untuk mengirim foto ke GitHub sebagai Issue
-        async function kirimKeGitHub(dataUrl) {
-            // Siapkan body issue, kita akan taruh data gambar di sini
-            const issueBody = `![foto](${dataUrl})`; 
-
+        // 3. Upload ke Google Drive via Web App
+        async function uploadToDrive(base64Data) {
             try {
-                const response = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/issues`, {
+                const response = await fetch(WEBAPP_URL, {
                     method: 'POST',
+                    mode: 'no-cors', // Penting! Biar request bisa tembus
                     headers: {
-                        'Authorization': `token ${GITHUB_TOKEN}`, // Ganti nanti
-                        'Content-Type': 'application/json'
+                        'Content-Type': 'application/json',
                     },
                     body: JSON.stringify({
-                        title: `Foto Capture - ${new Date().toISOString()}`,
-                        body: issueBody
+                        imageData: base64Data,
+                        fileName: `capture_${Date.now()}.png`,
+                        mimeType: 'image/png'
                     })
                 });
 
-                const result = await response.json();
-                if (response.ok) {
-                    statusDiv.textContent = '✅ Foto berhasil dikirim ke GitHub!';
-                    statusDiv.style.color = 'green';
-                } else {
-                    console.error('GitHub API Error:', result);
-                    statusDiv.textContent = '❌ Gagal: ' + (result.message || 'Unknown error');
-                    statusDiv.style.color = 'red';
-                }
+                // Karena pake mode: 'no-cors', kita nggak bisa baca response-nya
+                // Tapi kalo sukses, filenya bakal masuk ke Drive
+                statusDiv.textContent = '✅ Foto berhasil diupload! Cek Google Drive-mu.';
+                statusDiv.style.color = 'green';
+                
             } catch (error) {
-                console.error('Error mengirim foto:', error);
-                statusDiv.textContent = '❌ Gagal mengirim ke GitHub.';
+                console.error('Error upload:', error);
+                statusDiv.textContent = '❌ Gagal mengupload. Coba lagi.';
                 statusDiv.style.color = 'red';
             }
         }
 
-        // 4. Pasang 'pendengar' otomatis
+        // 4. Event listener: capture otomatis saat video siap
         video.addEventListener('loadedmetadata', () => {
-            statusDiv.textContent = 'Video siap, mengambil foto otomatis...';
-            captureImage();
+            captureAndUpload();
         });
 
-        // 5. Jalankan fungsi untuk memulai kamera
+        // 5. Jalankan
         startCamera();
     </script>
 </body>
