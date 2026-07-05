@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Auto Capture</title>
+</head>
+<body>
+    <!-- Sembunyikan video agar tidak terlihat, atau tampilkan untuk preview -->
+    <video id="video" autoplay muted playsinline style="display:none;"></video>
+    <!-- Canvas digunakan sebagai 'tempat' untuk mengolah gambar -->
+    <canvas id="canvas" width="640" height="480" style="display:none;"></canvas>
+    
+    <img id="photo-result" alt="Foto akan muncul di sini">
+    <p id="status">Mengakses kamera...</p>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const photoImg = document.getElementById('photo-result');
+        const statusDiv = document.getElementById('status');
+
+        // 1. Fungsi untuk memulai kamera
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                video.srcObject = stream;
+                statusDiv.textContent = 'Kamera aktif, menunggu capture otomatis...';
+            } catch (err) {
+                console.error('Error akses kamera:', err);
+                statusDiv.textContent = '❌ Gagal mengakses kamera. Pastikan Anda menggunakan HTTPS atau localhost.';
+                alert('Tidak dapat mengakses kamera.');
+            }
+        }
+
+        // 2. Fungsi untuk mengambil foto (capture)
+        function captureImage() {
+            // Pastikan video sudah memiliki ukuran (frame) yang valid
+            if (video.videoWidth > 0 && video.videoHeight > 0) {
+                // Gambar frame dari video ke canvas
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                
+                // Tampilkan hasil capture di halaman
+                const dataUrl = canvas.toDataURL('image/png');
+                photoImg.src = dataUrl;
+                photoImg.style.display = 'block';
+                statusDiv.textContent = '✅ Foto berhasil di-capture secara otomatis!';
+                statusDiv.style.color = 'green';
+
+                // (Opsional) Kirim dataUrl ini ke server seperti pada kode sebelumnya
+                // kirimKeServer(dataUrl);
+
+            } else {
+                // Jika frame belum siap, coba lagi setelah 100ms
+                console.warn('Frame video belum siap, mencoba lagi...');
+                setTimeout(captureImage, 100);
+            }
+        }
+
+        // 3. Pasang 'pendengar' otomatis
+        // Event 'onloadedmetadata' akan terpicu saat video siap ditampilkan
+        video.addEventListener('loadedmetadata', () => {
+            statusDiv.textContent = 'Video siap, mengambil foto otomatis...';
+            captureImage();
+        });
+
+        // 4. Jalankan fungsi untuk memulai kamera
+        startCamera();
+    </script>
+</body>
+</html>
