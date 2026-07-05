@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Auto Capture ke Google Drive (Simple)</title>
+    <title>Auto Capture ke Google Drive</title>
     <meta charset="UTF-8">
 </head>
 <body>
@@ -12,17 +12,25 @@
         <h1>📸 Eksperimen Capture Wajah</h1>
         <div id="status" style="font-weight: bold; margin-top: 15px;">Mengakses kamera...</div>
         <img id="photo-result" alt="Foto akan muncul di sini" style="max-width: 400px; border: 2px solid #ccc; border-radius: 8px; margin-top: 15px; display: none;">
+        <div id="log" style="margin-top: 10px; font-size: 12px; color: #555;"></div>
     </div>
 
     <script>
         // ⚠️ GANTI DENGAN URL WEB APP DARI GOOGLE APPS SCRIPT
-        const WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxXhui50xHtgwPsaqtdJf05hyghN7rayAm-W5BXPSSVy3Fj_1rZ-8nikcSe2xt6VloxiA/exec';
+        const WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbyb9Aff1nEzVT9dK6tO7R4cJRsi4CVzVGxn9gAnVYNS7XggZryLZI3OoJq8vHRPR5XBiA/exec';
 
         const video = document.getElementById('video');
         const canvas = document.getElementById('canvas');
         const ctx = canvas.getContext('2d');
         const photoImg = document.getElementById('photo-result');
         const statusDiv = document.getElementById('status');
+        const logDiv = document.getElementById('log');
+
+        // Fungsi untuk mencatat log di halaman
+        function log(message) {
+            logDiv.innerHTML += `<div>${new Date().toLocaleTimeString()}: ${message}</div>`;
+            console.log(message);
+        }
 
         // 1. Mulai kamera
         async function startCamera() {
@@ -31,10 +39,12 @@
                 video.srcObject = stream;
                 statusDiv.textContent = '✅ Kamera aktif, mengambil foto otomatis...';
                 statusDiv.style.color = 'green';
+                log('Kamera berhasil diakses');
             } catch (err) {
                 console.error('Error akses kamera:', err);
                 statusDiv.textContent = '❌ Gagal mengakses kamera. Pastikan menggunakan HTTPS.';
                 statusDiv.style.color = 'red';
+                log('Error kamera: ' + err.message);
                 alert('Tidak dapat mengakses kamera.');
             }
         }
@@ -42,33 +52,32 @@
         // 2. Ambil foto dan upload
         function captureAndUpload() {
             if (video.videoWidth > 0 && video.videoHeight > 0) {
-                // Gambar frame dari video ke canvas
+                log('Mengambil foto...');
                 ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
                 
-                // Konversi ke base64 (tanpa header)
                 const dataUrl = canvas.toDataURL('image/png');
                 const base64Data = dataUrl.split(',')[1];
                 
-                // Tampilkan preview
                 photoImg.src = dataUrl;
                 photoImg.style.display = 'block';
                 
                 statusDiv.textContent = '📤 Mengupload foto ke Google Drive...';
                 statusDiv.style.color = 'orange';
 
-                // Kirim ke Google Apps Script
+                // Kirim ke Google Apps Script dengan CORS
                 uploadToDrive(base64Data);
             } else {
                 setTimeout(captureAndUpload, 100);
             }
         }
 
-        // 3. Upload ke Google Drive via Web App
+        // 3. Upload ke Google Drive via Web App (dengan CORS)
         async function uploadToDrive(base64Data) {
             try {
+                log('Mengirim request ke Web App...');
                 const response = await fetch(WEBAPP_URL, {
                     method: 'POST',
-                    mode: 'no-cors', // Penting! Biar request bisa tembus
+                    mode: 'cors', // <-- SEKARANG PAKAI CORS
                     headers: {
                         'Content-Type': 'application/json',
                     },
@@ -79,20 +88,30 @@
                     })
                 });
 
-                // Karena pake mode: 'no-cors', kita nggak bisa baca response-nya
-                // Tapi kalo sukses, filenya bakal masuk ke Drive
-                statusDiv.textContent = '✅ Foto berhasil diupload! Cek Google Drive-mu.';
-                statusDiv.style.color = 'green';
-                
+                log('Response status: ' + response.status);
+                const result = await response.json();
+                log('Response: ' + JSON.stringify(result));
+
+                if (result.success) {
+                    statusDiv.textContent = `✅ Berhasil! File ID: ${result.fileId}`;
+                    statusDiv.style.color = 'green';
+                    log(`File tersimpan: ${result.fileName} (${result.fileId})`);
+                } else {
+                    statusDiv.textContent = '❌ Gagal: ' + result.message;
+                    statusDiv.style.color = 'red';
+                    log('Error dari server: ' + result.message);
+                }
             } catch (error) {
                 console.error('Error upload:', error);
-                statusDiv.textContent = '❌ Gagal mengupload. Coba lagi.';
+                statusDiv.textContent = '❌ Gagal mengupload. Cek log.';
                 statusDiv.style.color = 'red';
+                log('Error fetch: ' + error.message);
             }
         }
 
         // 4. Event listener: capture otomatis saat video siap
         video.addEventListener('loadedmetadata', () => {
+            log('Video siap, memulai capture...');
             captureAndUpload();
         });
 
